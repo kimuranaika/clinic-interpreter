@@ -28,11 +28,22 @@ python3 -m http.server 8735 --directory "/Users/kimurahitoshi/Claude test/診察
 
 を実行して http://localhost:8735 を開く。初回はマイク許可が必要。
 
-## iPad で使うには(重要)
-ブラウザのマイクは **https のサイトでしか動かない**(localhost だけ例外)。
-そのため iPad の Safari で使うには、腎臓内科LPやサプリECと同じように
-**Netlify などに置いて https の URL で開く**必要がある。
-Mac の IP アドレス(http://192.168.x.x)で開いてもマイクは使えないので注意。
+## 公開URL(iPad はこちらを開く)
+**https://kimuranaika.github.io/clinic-interpreter/**
+
+GitHub Pages(リポジトリ: kimuranaika/clinic-interpreter、公開リポジトリ)で配信。
+ブラウザのマイクは https のサイトでしか動かないため(localhost だけ例外)、
+iPad の Safari では必ずこの URL を開くこと。初回にマイク許可のダイアログが出るので「許可」する。
+ホーム画面に追加しておくとアプリのように起動できる。
+
+### 更新のしかた
+このフォルダの `index.html` を編集した後、リポジトリに push すると1〜2分で公開に反映される:
+
+```bash
+cd /path/to/clinic-interpreter-clone && cp "/Users/kimurahitoshi/Claude test/診察通訳/index.html" . && git commit -am "update" && git push
+```
+
+(Claude Code に「診察通訳を更新して公開に反映して」と頼めばよい)
 
 ## 注意
 - 機械翻訳なので、診断・同意取得などの重要な説明は必ず内容を確認すること
