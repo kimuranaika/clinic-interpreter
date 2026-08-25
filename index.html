@@ -1,0 +1,412 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+<meta name="apple-mobile-web-app-capable" content="yes">
+<title>診察通訳 - Clinic Interpreter</title>
+<style>
+  * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
+  html, body { height: 100%; overflow: hidden; }
+  body {
+    font-family: -apple-system, BlinkMacSystemFont, "Hiragino Sans", "Noto Sans JP", sans-serif;
+    background: #f0f4f8;
+    display: flex;
+    flex-direction: column;
+  }
+
+  /* ===== パネル共通 ===== */
+  .panel {
+    flex: 1;
+    display: flex;
+    flex-direction: column;
+    min-height: 0;
+    background: #fff;
+  }
+  .panel.patient { transform: rotate(180deg); background: #f5faf7; }
+
+  .panel-header {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    padding: 8px 16px;
+    font-size: 14px;
+    color: #64748b;
+    flex-shrink: 0;
+  }
+  .panel-header .role { font-weight: 600; }
+
+  .log {
+    flex: 1;
+    overflow-y: auto;
+    padding: 8px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 10px;
+    -webkit-overflow-scrolling: touch;
+  }
+  .msg {
+    max-width: 82%;
+    padding: 12px 16px;
+    border-radius: 18px;
+    font-size: 24px;
+    line-height: 1.45;
+    word-break: break-word;
+  }
+  .msg.mine { align-self: flex-end; background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+  .panel.patient .msg.mine { background: #059669; }
+  .msg.theirs { align-self: flex-start; background: #e2e8f0; color: #1e293b; border-bottom-left-radius: 4px; }
+  .msg.interim { opacity: 0.55; font-style: italic; }
+  .msg .pending { opacity: 0.5; }
+  .msg.error-note { background: #fef2f2; color: #b91c1c; font-size: 15px; align-self: center; }
+
+  .mic-row {
+    flex-shrink: 0;
+    padding: 10px 16px 14px;
+    display: flex;
+    justify-content: center;
+  }
+  .mic-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 16px 40px;
+    font-size: 20px;
+    font-weight: 600;
+    color: #fff;
+    background: #2563eb;
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    cursor: pointer;
+    box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+    transition: background 0.2s;
+  }
+  .panel.patient .mic-btn { background: #059669; }
+  .mic-btn.recording { background: #dc2626 !important; animation: pulse 1.2s infinite; }
+  .mic-btn:disabled { background: #94a3b8 !important; animation: none; }
+  @keyframes pulse { 50% { box-shadow: 0 0 0 12px rgba(220,38,38,0.15); } }
+  .mic-icon { width: 22px; height: 22px; fill: currentColor; }
+
+  /* ===== 中央バー ===== */
+  .center-bar {
+    flex-shrink: 0;
+    background: #1e293b;
+    color: #cbd5e1;
+    display: flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    padding: 8px 12px;
+    flex-wrap: wrap;
+  }
+  .lang-chip {
+    border: 1px solid #475569;
+    background: transparent;
+    color: #cbd5e1;
+    border-radius: 999px;
+    padding: 6px 14px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .lang-chip.active { background: #059669; border-color: #059669; color: #fff; font-weight: 600; }
+  .tool-btn {
+    border: 1px solid #475569;
+    background: transparent;
+    color: #cbd5e1;
+    border-radius: 8px;
+    padding: 6px 12px;
+    font-size: 15px;
+    cursor: pointer;
+  }
+  .tool-btn.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+
+  .banner {
+    position: fixed;
+    left: 50%;
+    top: 50%;
+    transform: translate(-50%, -50%);
+    background: #b91c1c;
+    color: #fff;
+    padding: 20px 28px;
+    border-radius: 12px;
+    font-size: 17px;
+    line-height: 1.6;
+    max-width: 90%;
+    z-index: 50;
+    display: none;
+  }
+</style>
+</head>
+<body>
+
+  <!-- 患者側(上・180度回転) -->
+  <section class="panel patient">
+    <div class="panel-header">
+      <span class="role" id="patient-role">Patient</span>
+      <span id="patient-hint">Tap the button and speak</span>
+    </div>
+    <div class="log" id="patient-log"></div>
+    <div class="mic-row">
+      <button class="mic-btn" id="patient-mic">
+        <svg class="mic-icon" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        <span id="patient-mic-label">Speak</span>
+      </button>
+    </div>
+  </section>
+
+  <!-- 中央バー -->
+  <div class="center-bar">
+    <span style="font-size:13px;">患者の言語:</span>
+    <span id="lang-chips"></span>
+    <button class="tool-btn on" id="tts-btn">🔊 読み上げ</button>
+    <button class="tool-btn" id="clear-btn">🗑 クリア</button>
+  </div>
+
+  <!-- 医師側(下) -->
+  <section class="panel doctor">
+    <div class="panel-header">
+      <span class="role">医師</span>
+      <span>ボタンを押して話してください</span>
+    </div>
+    <div class="log" id="doctor-log"></div>
+    <div class="mic-row">
+      <button class="mic-btn" id="doctor-mic">
+        <svg class="mic-icon" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
+        <span id="doctor-mic-label">タップして話す</span>
+      </button>
+    </div>
+  </section>
+
+  <div class="banner" id="banner"></div>
+
+<script>
+// ===== 言語定義 =====
+const LANGS = {
+  'en':    { label: 'English',    rec: 'en-US', tts: 'en-US', role: 'Patient',  hint: 'Tap the button and speak', mic: 'Speak', micRec: 'Listening… tap to stop' },
+  'es':    { label: 'Español',    rec: 'es-ES', tts: 'es-ES', role: 'Paciente', hint: 'Pulse el botón y hable',    mic: 'Hablar', micRec: 'Escuchando… pulse para parar' },
+  'zh-CN': { label: '中文',        rec: 'zh-CN', tts: 'zh-CN', role: '患者',      hint: '请按下按钮说话',              mic: '说话',   micRec: '正在听… 点击停止' },
+  'ko':    { label: '한국어',      rec: 'ko-KR', tts: 'ko-KR', role: '환자',      hint: '버튼을 누르고 말하세요',        mic: '말하기', micRec: '듣는 중… 탭하여 정지' },
+  'vi':    { label: 'Tiếng Việt', rec: 'vi-VN', tts: 'vi-VN', role: 'Bệnh nhân', hint: 'Nhấn nút và nói',          mic: 'Nói',    micRec: 'Đang nghe… nhấn để dừng' },
+  'pt':    { label: 'Português',  rec: 'pt-BR', tts: 'pt-BR', role: 'Paciente', hint: 'Toque no botão e fale',     mic: 'Falar',  micRec: 'Ouvindo… toque para parar' },
+  'ne':    { label: 'नेपाली',      rec: 'ne-NP', tts: 'ne-NP', role: 'बिरामी',    hint: 'बटन थिचेर बोल्नुहोस्',        mic: 'बोल्नुहोस्', micRec: 'सुन्दैछ… रोक्न ट्याप गर्नुहोस्' },
+};
+
+const state = {
+  patientLang: 'en',
+  tts: true,
+  messages: [],   // { speaker: 'doctor'|'patient', ja: '', other: '', interimJa: '', interimOther: '' }
+  activeSpeaker: null,
+};
+
+const $ = id => document.getElementById(id);
+const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
+let recognition = null;
+
+// ===== 翻訳 =====
+async function translate(text, from, to) {
+  const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + from +
+              '&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
+  const res = await fetch(url);
+  if (!res.ok) throw new Error('translate http ' + res.status);
+  const data = await res.json();
+  return data[0].map(seg => seg[0]).join('');
+}
+
+// ===== 読み上げ =====
+function speak(text, langCode) {
+  if (!state.tts || !window.speechSynthesis) return;
+  const u = new SpeechSynthesisUtterance(text);
+  u.lang = langCode;
+  u.rate = 0.95;
+  speechSynthesis.speak(u);
+}
+
+// ===== 表示 =====
+function render() {
+  const dLog = $('doctor-log');
+  const pLog = $('patient-log');
+  const build = (side) => state.messages.map((m, i) => {
+    const mine = (side === 'doctor') === (m.speaker === 'doctor');
+    const text = side === 'doctor' ? m.ja : m.other;
+    const interim = side === 'doctor' ? m.interimJa : m.interimOther;
+    if (!text && !interim) return '';
+    const cls = 'msg ' + (mine ? 'mine' : 'theirs') + (!text && interim ? ' interim' : '');
+    const body = escapeHtml(text) + (interim ? ' <span class="pending">' + escapeHtml(interim) + '</span>' : '');
+    return '<div class="' + cls + '">' + body + '</div>';
+  }).join('');
+  dLog.innerHTML = build('doctor');
+  pLog.innerHTML = build('patient');
+  dLog.scrollTop = dLog.scrollHeight;
+  pLog.scrollTop = pLog.scrollHeight;
+}
+
+function escapeHtml(s) {
+  return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
+}
+
+// ===== 音声認識 =====
+function startListening(speaker) {
+  if (!SR) return;
+  if (state.activeSpeaker) { stopListening(); return; }
+
+  const isDoctor = speaker === 'doctor';
+  const lang = isDoctor ? 'ja-JP' : LANGS[state.patientLang].rec;
+  const msg = { speaker, ja: '', other: '', interimJa: '', interimOther: '' };
+  state.messages.push(msg);
+  state.activeSpeaker = speaker;
+
+  recognition = new SR();
+  recognition.lang = lang;
+  recognition.continuous = true;
+  recognition.interimResults = true;
+
+  recognition.onresult = (e) => {
+    let interim = '';
+    for (let i = e.resultIndex; i < e.results.length; i++) {
+      const r = e.results[i];
+      if (r.isFinal) {
+        handleFinalSegment(msg, r[0].transcript.trim(), isDoctor);
+      } else {
+        interim += r[0].transcript;
+      }
+    }
+    if (isDoctor) { msg.interimJa = interim; msg.interimOther = interim ? '…' : ''; }
+    else { msg.interimOther = interim; msg.interimJa = interim ? '…' : ''; }
+    render();
+  };
+  recognition.onerror = (e) => {
+    if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
+      showBanner('マイクが使えません。ブラウザのマイク許可を確認してください。\n(iPadで使う場合は https でのアクセスが必要です)');
+    }
+    finishListening(msg);
+  };
+  recognition.onend = () => finishListening(msg);
+
+  recognition.start();
+  updateMicButtons();
+  render();
+}
+
+async function handleFinalSegment(msg, text, isDoctor) {
+  if (!text) return;
+  const sep = /[぀-ヿ一-鿿]/.test(text) ? '' : ' ';
+  if (isDoctor) {
+    msg.ja += (msg.ja ? sep : '') + text;
+    msg.interimJa = '';
+  } else {
+    msg.other += (msg.other ? sep : '') + text;
+    msg.interimOther = '';
+  }
+  render();
+  try {
+    const tl = state.patientLang;
+    if (isDoctor) {
+      const t = await translate(text, 'ja', tl);
+      msg.other += (msg.other && msg.other !== '…' ? ' ' : '') + t;
+      if (msg.other.startsWith('…')) msg.other = msg.other.replace(/^…\s*/, '');
+      msg.interimOther = '';
+      speak(t, LANGS[tl].tts);
+    } else {
+      const t = await translate(text, tl, 'ja');
+      msg.ja += (msg.ja && msg.ja !== '…' ? '' : '') + t;
+      if (msg.ja.startsWith('…')) msg.ja = msg.ja.replace(/^…\s*/, '');
+      msg.interimJa = '';
+      speak(t, 'ja-JP');
+    }
+  } catch (err) {
+    state.messages.push({ speaker: msg.speaker, ja: '(翻訳エラー: 通信を確認してください)', other: '(Translation error)', interimJa: '', interimOther: '', error: true });
+  }
+  render();
+}
+
+function stopListening() {
+  if (recognition) { try { recognition.stop(); } catch (e) {} }
+}
+
+function finishListening(msg) {
+  msg.interimJa = '';
+  msg.interimOther = '';
+  // 何も話さなかった空メッセージは消す
+  if (!msg.ja && !msg.other) {
+    const idx = state.messages.indexOf(msg);
+    if (idx >= 0) state.messages.splice(idx, 1);
+  }
+  state.activeSpeaker = null;
+  recognition = null;
+  updateMicButtons();
+  render();
+}
+
+// ===== UI =====
+function updateMicButtons() {
+  const L = LANGS[state.patientLang];
+  const dBtn = $('doctor-mic'), pBtn = $('patient-mic');
+  dBtn.classList.toggle('recording', state.activeSpeaker === 'doctor');
+  pBtn.classList.toggle('recording', state.activeSpeaker === 'patient');
+  dBtn.disabled = state.activeSpeaker === 'patient';
+  pBtn.disabled = state.activeSpeaker === 'doctor';
+  $('doctor-mic-label').textContent = state.activeSpeaker === 'doctor' ? '録音中… タップで終了' : 'タップして話す';
+  $('patient-mic-label').textContent = state.activeSpeaker === 'patient' ? L.micRec : L.mic;
+}
+
+function applyPatientLang() {
+  const L = LANGS[state.patientLang];
+  $('patient-role').textContent = L.role;
+  $('patient-hint').textContent = L.hint;
+  document.querySelectorAll('.lang-chip').forEach(b => {
+    b.classList.toggle('active', b.dataset.lang === state.patientLang);
+  });
+  updateMicButtons();
+}
+
+function showBanner(text) {
+  const b = $('banner');
+  b.textContent = text;
+  b.style.display = 'block';
+  setTimeout(() => { b.style.display = 'none'; }, 6000);
+}
+
+// ===== 初期化 =====
+function init() {
+  const chips = Object.entries(LANGS).map(([code, L]) =>
+    '<button class="lang-chip" data-lang="' + code + '">' + L.label + '</button>'
+  ).join('');
+  $('lang-chips').innerHTML = chips;
+  document.querySelectorAll('.lang-chip').forEach(b => {
+    b.addEventListener('click', () => {
+      if (state.activeSpeaker) stopListening();
+      state.patientLang = b.dataset.lang;
+      applyPatientLang();
+    });
+  });
+
+  $('doctor-mic').addEventListener('click', () => {
+    state.activeSpeaker === 'doctor' ? stopListening() : startListening('doctor');
+  });
+  $('patient-mic').addEventListener('click', () => {
+    state.activeSpeaker === 'patient' ? stopListening() : startListening('patient');
+  });
+  $('tts-btn').addEventListener('click', () => {
+    state.tts = !state.tts;
+    $('tts-btn').classList.toggle('on', state.tts);
+    $('tts-btn').textContent = state.tts ? '🔊 読み上げ' : '🔇 読み上げオフ';
+  });
+  $('clear-btn').addEventListener('click', () => {
+    if (state.activeSpeaker) stopListening();
+    state.messages = [];
+    render();
+  });
+
+  if (!SR) {
+    showBanner('このブラウザは音声認識に対応していません。iPadのSafari、またはPCのChrome/Edge/Safariでお使いください。');
+    $('doctor-mic').disabled = true;
+    $('patient-mic').disabled = true;
+  }
+
+  applyPatientLang();
+  render();
+}
+init();
+</script>
+</body>
+</html>
