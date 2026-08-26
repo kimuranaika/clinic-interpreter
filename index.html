@@ -42,29 +42,69 @@
     padding: 8px 16px;
     display: flex;
     flex-direction: column;
-    gap: 10px;
+    gap: 12px;
     -webkit-overflow-scrolling: touch;
   }
+
+  /* 吹き出し＋操作ボタンのまとまり */
+  .row { display: flex; flex-direction: column; max-width: 86%; }
+  .row.mine { align-self: flex-end; align-items: flex-end; }
+  .row.theirs { align-self: flex-start; align-items: flex-start; }
+
   .msg {
-    max-width: 82%;
     padding: 12px 16px;
     border-radius: 18px;
     font-size: 24px;
     line-height: 1.45;
     word-break: break-word;
   }
-  .msg.mine { align-self: flex-end; background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
-  .panel.patient .msg.mine { background: #059669; }
-  .msg.theirs { align-self: flex-start; background: #e2e8f0; color: #1e293b; border-bottom-left-radius: 4px; }
-  .msg.interim { opacity: 0.55; font-style: italic; }
-  .msg .pending { opacity: 0.5; }
-  .msg.error-note { background: #fef2f2; color: #b91c1c; font-size: 15px; align-self: center; }
+  .row.mine .msg { background: #2563eb; color: #fff; border-bottom-right-radius: 4px; }
+  .panel.patient .row.mine .msg { background: #059669; }
+  .row.theirs .msg { background: #e2e8f0; color: #1e293b; border-bottom-left-radius: 4px; }
+  .msg .interim { opacity: 0.5; font-style: italic; }
+  .msg .waiting { opacity: 0.55; font-size: 19px; font-style: italic; }
+  .row.pending .msg { box-shadow: 0 0 0 3px #f59e0b; }
+  .row.failed .msg { background: #fef2f2 !important; color: #b91c1c !important; }
+
+  /* 操作ボタン(修正・言い直す・削除) */
+  .actions { display: flex; gap: 6px; margin-top: 5px; flex-wrap: wrap; }
+  .row.mine .actions { justify-content: flex-end; }
+  .act-btn {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #475569;
+    border-radius: 8px;
+    padding: 7px 13px;
+    font-size: 15px;
+    cursor: pointer;
+    white-space: nowrap;
+  }
+  .act-btn.primary { background: #2563eb; border-color: #2563eb; color: #fff; font-weight: 600; }
+  .panel.patient .act-btn.primary { background: #059669; border-color: #059669; }
+
+  /* 修正用の入力欄 */
+  .edit-box {
+    width: 100%;
+    min-width: 260px;
+    font-size: 22px;
+    line-height: 1.4;
+    font-family: inherit;
+    padding: 12px 14px;
+    border: 2px solid #2563eb;
+    border-radius: 14px;
+    resize: none;
+    background: #fff;
+    color: #1e293b;
+  }
+  .panel.patient .edit-box { border-color: #059669; }
 
   .mic-row {
     flex-shrink: 0;
     padding: 10px 16px 14px;
     display: flex;
     justify-content: center;
+    align-items: center;
+    gap: 10px;
   }
   .mic-btn {
     border: none;
@@ -86,6 +126,18 @@
   .mic-btn:disabled { background: #94a3b8 !important; animation: none; }
   @keyframes pulse { 50% { box-shadow: 0 0 0 12px rgba(220,38,38,0.15); } }
   .mic-icon { width: 22px; height: 22px; fill: currentColor; }
+
+  .abort-btn {
+    border: 1px solid #cbd5e1;
+    background: #fff;
+    color: #64748b;
+    border-radius: 999px;
+    padding: 15px 22px;
+    font-size: 17px;
+    cursor: pointer;
+    display: none;
+  }
+  .abort-btn.show { display: block; }
 
   /* ===== 中央バー ===== */
   .center-bar {
@@ -203,6 +255,7 @@
         <svg class="mic-icon" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
         <span id="patient-mic-label">Speak</span>
       </button>
+      <button class="abort-btn" id="patient-abort">✕ Cancel</button>
     </div>
   </section>
 
@@ -211,7 +264,8 @@
     <span style="font-size:13px;">患者の言語:</span>
     <span id="lang-chips"></span>
     <button class="tool-btn on" id="tts-btn">🔊 読み上げ</button>
-    <button class="tool-btn" id="clear-btn">🗑 クリア</button>
+    <button class="tool-btn" id="confirm-btn">✓ 確認してから訳す</button>
+    <button class="tool-btn" id="clear-btn">🗑 全部消す</button>
   </div>
 
   <!-- 医師側(下) -->
@@ -226,6 +280,7 @@
         <svg class="mic-icon" viewBox="0 0 24 24"><path d="M12 14a3 3 0 0 0 3-3V5a3 3 0 0 0-6 0v6a3 3 0 0 0 3 3zm5-3a5 5 0 0 1-10 0H5a7 7 0 0 0 6 6.92V21h2v-3.08A7 7 0 0 0 19 11h-2z"/></svg>
         <span id="doctor-mic-label">タップして話す</span>
       </button>
+      <button class="abort-btn" id="doctor-abort">✕ 取り消す</button>
     </div>
   </section>
 
@@ -244,26 +299,80 @@
 
 <script>
 // ===== 言語定義 =====
+// ui: 患者側パネルに出すボタン等の文言(患者が自分の言葉で操作できるように)
 const LANGS = {
-  'en':    { label: 'English',    rec: 'en-US', tts: 'en-US', role: 'Patient',  hint: 'Tap the button and speak', mic: 'Speak', micRec: 'Listening… tap to stop' },
-  'es':    { label: 'Español',    rec: 'es-ES', tts: 'es-ES', role: 'Paciente', hint: 'Pulse el botón y hable',    mic: 'Hablar', micRec: 'Escuchando… pulse para parar' },
-  'zh-CN': { label: '中文',        rec: 'zh-CN', tts: 'zh-CN', role: '患者',      hint: '请按下按钮说话',              mic: '说话',   micRec: '正在听… 点击停止' },
-  'ko':    { label: '한국어',      rec: 'ko-KR', tts: 'ko-KR', role: '환자',      hint: '버튼을 누르고 말하세요',        mic: '말하기', micRec: '듣는 중… 탭하여 정지' },
-  'vi':    { label: 'Tiếng Việt', rec: 'vi-VN', tts: 'vi-VN', role: 'Bệnh nhân', hint: 'Nhấn nút và nói',          mic: 'Nói',    micRec: 'Đang nghe… nhấn để dừng' },
-  'pt':    { label: 'Português',  rec: 'pt-BR', tts: 'pt-BR', role: 'Paciente', hint: 'Toque no botão e fale',     mic: 'Falar',  micRec: 'Ouvindo… toque para parar' },
-  'ne':    { label: 'नेपाली',      rec: 'ne-NP', tts: 'ne-NP', role: 'बिरामी',    hint: 'बटन थिचेर बोल्नुहोस्',        mic: 'बोल्नुहोस्', micRec: 'सुन्दैछ… रोक्न ट्याप गर्नुहोस्' },
+  'en': {
+    label: 'English', rec: 'en-US', tts: 'en-US', role: 'Patient',
+    hint: 'Tap the button and speak', mic: 'Speak', micRec: 'Listening… tap to stop', abort: '✕ Cancel',
+    ui: { edit: '✏️ Edit', redo: '🔄 Say again', del: '🗑 Delete', send: '✓ Send',
+          save: 'Translate', cancel: 'Cancel', translating: 'Translating…', waiting: 'Check, then tap Send', failed: 'Translation failed. Tap to retry.' }
+  },
+  'es': {
+    label: 'Español', rec: 'es-ES', tts: 'es-ES', role: 'Paciente',
+    hint: 'Pulse el botón y hable', mic: 'Hablar', micRec: 'Escuchando… pulse para parar', abort: '✕ Cancelar',
+    ui: { edit: '✏️ Editar', redo: '🔄 Repetir', del: '🗑 Borrar', send: '✓ Enviar',
+          save: 'Traducir', cancel: 'Cancelar', translating: 'Traduciendo…', waiting: 'Revise y pulse Enviar', failed: 'Error de traducción. Toque para reintentar.' }
+  },
+  'zh-CN': {
+    label: '中文', rec: 'zh-CN', tts: 'zh-CN', role: '患者',
+    hint: '请按下按钮说话', mic: '说话', micRec: '正在听… 点击停止', abort: '✕ 取消',
+    ui: { edit: '✏️ 修改', redo: '🔄 重说', del: '🗑 删除', send: '✓ 发送',
+          save: '翻译', cancel: '取消', translating: '翻译中…', waiting: '确认后点击发送', failed: '翻译失败，点击重试。' }
+  },
+  'ko': {
+    label: '한국어', rec: 'ko-KR', tts: 'ko-KR', role: '환자',
+    hint: '버튼을 누르고 말하세요', mic: '말하기', micRec: '듣는 중… 탭하여 정지', abort: '✕ 취소',
+    ui: { edit: '✏️ 수정', redo: '🔄 다시 말하기', del: '🗑 삭제', send: '✓ 보내기',
+          save: '번역', cancel: '취소', translating: '번역 중…', waiting: '확인 후 보내기를 누르세요', failed: '번역 실패. 탭하여 다시 시도.' }
+  },
+  'vi': {
+    label: 'Tiếng Việt', rec: 'vi-VN', tts: 'vi-VN', role: 'Bệnh nhân',
+    hint: 'Nhấn nút và nói', mic: 'Nói', micRec: 'Đang nghe… nhấn để dừng', abort: '✕ Hủy',
+    ui: { edit: '✏️ Sửa', redo: '🔄 Nói lại', del: '🗑 Xóa', send: '✓ Gửi',
+          save: 'Dịch', cancel: 'Hủy', translating: 'Đang dịch…', waiting: 'Kiểm tra rồi nhấn Gửi', failed: 'Dịch lỗi. Nhấn để thử lại.' }
+  },
+  'pt': {
+    label: 'Português', rec: 'pt-BR', tts: 'pt-BR', role: 'Paciente',
+    hint: 'Toque no botão e fale', mic: 'Falar', micRec: 'Ouvindo… toque para parar', abort: '✕ Cancelar',
+    ui: { edit: '✏️ Editar', redo: '🔄 Repetir', del: '🗑 Apagar', send: '✓ Enviar',
+          save: 'Traduzir', cancel: 'Cancelar', translating: 'Traduzindo…', waiting: 'Confira e toque em Enviar', failed: 'Falha na tradução. Toque para tentar.' }
+  },
+  'ne': {
+    label: 'नेपाली', rec: 'ne-NP', tts: 'ne-NP', role: 'बिरामी',
+    hint: 'बटन थिचेर बोल्नुहोस्', mic: 'बोल्नुहोस्', micRec: 'सुन्दैछ… रोक्न ट्याप गर्नुहोस्', abort: '✕ रद्द',
+    ui: { edit: '✏️ सम्पादन', redo: '🔄 फेरि भन्नुहोस्', del: '🗑 मेटाउनुहोस्', send: '✓ पठाउनुहोस्',
+          save: 'अनुवाद', cancel: 'रद्द', translating: 'अनुवाद हुँदै…', waiting: 'जाँचेर पठाउनुहोस् थिच्नुहोस्', failed: 'अनुवाद असफल। पुन: प्रयास गर्न ट्याप गर्नुहोस्।' }
+  },
 };
 
+// 医師側(日本語)の文言
+const JA_UI = {
+  edit: '✏️ 修正', redo: '🔄 言い直す', del: '🗑 削除', send: '✓ 訳して送る',
+  save: '訳す', cancel: 'やめる', translating: '翻訳中…', waiting: '確認して「訳して送る」', failed: '翻訳に失敗しました。タップで再試行。'
+};
+
+// メッセージの形:
+//   { id, speaker:'doctor'|'patient', lang, src, dst, interim, status, token }
+//   src    = 話した人の言語の文
+//   dst    = 相手の言語に訳した文
+//   status = 'listening' | 'pending'(確認待ち) | 'translating' | 'done' | 'failed'
 const state = {
   patientLang: 'en',
   tts: true,
-  messages: [],   // { speaker: 'doctor'|'patient', ja: '', other: '', interimJa: '', interimOther: '' }
+  confirmMode: false,   // true なら訳す前に確認する
+  messages: [],
   activeSpeaker: null,
+  editingId: null,
 };
 
+let nextId = 1;
 const $ = id => document.getElementById(id);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
+let aborting = false;
+
+const uiFor = side => side === 'doctor' ? JA_UI : LANGS[state.patientLang].ui;
+const msgById = id => state.messages.find(m => m.id === id);
 
 // ===== ブラウザ判定 =====
 // iOS では Safari 以外(Chrome / Edge / Firefox / LINE・Google アプリの内蔵ブラウザ)は
@@ -347,9 +456,33 @@ async function translate(text, from, to) {
   return data[0].map(seg => seg[0]).join('');
 }
 
+// メッセージ全文をまとめて訳し直す。
+// 修正・言い直しのたびにこれを呼べば、常に src と dst が一致する。
+async function retranslate(msg, speakIt) {
+  const token = ++msg.token;
+  if (!msg.src.trim()) { msg.dst = ''; msg.status = 'done'; render(); return; }
+  msg.status = 'translating';
+  render();
+  try {
+    const from = msg.speaker === 'doctor' ? 'ja' : msg.lang;
+    const to   = msg.speaker === 'doctor' ? msg.lang : 'ja';
+    const t = await translate(msg.src, from, to);
+    if (token !== msg.token) return;   // 新しい訳が始まっているので破棄
+    msg.dst = t;
+    msg.status = 'done';
+    render();
+    if (speakIt) speak(t, msg.speaker === 'doctor' ? LANGS[msg.lang].tts : 'ja-JP');
+  } catch (err) {
+    if (token !== msg.token) return;
+    msg.status = 'failed';
+    render();
+  }
+}
+
 // ===== 読み上げ =====
 function speak(text, langCode) {
   if (!state.tts || !window.speechSynthesis) return;
+  try { speechSynthesis.cancel(); } catch (e) {}
   const u = new SpeechSynthesisUtterance(text);
   u.lang = langCode;
   u.rate = 0.95;
@@ -357,41 +490,90 @@ function speak(text, langCode) {
 }
 
 // ===== 表示 =====
-function render() {
-  const dLog = $('doctor-log');
-  const pLog = $('patient-log');
-  const build = (side) => state.messages.map((m, i) => {
-    const mine = (side === 'doctor') === (m.speaker === 'doctor');
-    const text = side === 'doctor' ? m.ja : m.other;
-    const interim = side === 'doctor' ? m.interimJa : m.interimOther;
-    if (!text && !interim) return '';
-    const cls = 'msg ' + (mine ? 'mine' : 'theirs') + (!text && interim ? ' interim' : '');
-    const body = escapeHtml(text) + (interim ? ' <span class="pending">' + escapeHtml(interim) + '</span>' : '');
-    return '<div class="' + cls + '">' + body + '</div>';
-  }).join('');
-  dLog.innerHTML = build('doctor');
-  pLog.innerHTML = build('patient');
-  dLog.scrollTop = dLog.scrollHeight;
-  pLog.scrollTop = pLog.scrollHeight;
-}
-
 function escapeHtml(s) {
   return (s || '').replace(/[&<>"']/g, c => ({'&':'&amp;','<':'&lt;','>':'&gt;','"':'&quot;',"'":'&#39;'}[c]));
 }
 
+function renderPanel(side) {
+  const ui = uiFor(side);
+  return state.messages.map(m => {
+    const mine = m.speaker === side;
+
+    // 自分が話した文を修正中
+    if (mine && state.editingId === m.id) {
+      return '<div class="row mine">' +
+        '<textarea class="edit-box" id="edit-' + m.id + '" rows="2">' + escapeHtml(m.draft) + '</textarea>' +
+        '<div class="actions">' +
+          '<button class="act-btn primary" data-act="save" data-id="' + m.id + '">' + ui.save + '</button>' +
+          '<button class="act-btn" data-act="canceledit" data-id="' + m.id + '">' + ui.cancel + '</button>' +
+        '</div></div>';
+    }
+
+    let body, cls = '';
+    if (mine) {
+      body = escapeHtml(m.src);
+      if (m.interim) body += ' <span class="interim">' + escapeHtml(m.interim) + '</span>';
+      if (m.status === 'pending') cls = ' pending';
+    } else {
+      if (m.status === 'failed') { body = escapeHtml(ui.failed); cls = ' failed'; }
+      else if (m.dst) body = escapeHtml(m.dst);
+      else if (m.status === 'pending') body = '<span class="waiting">' + escapeHtml(ui.waiting) + '</span>';
+      else body = '<span class="waiting">' + escapeHtml(ui.translating) + '</span>';
+    }
+    if (!body) return '';
+
+    // 操作ボタンは「話した本人の側」にだけ出す
+    let actions = '';
+    if (mine && m.status !== 'listening') {
+      const btns = [];
+      if (m.status === 'pending') btns.push('<button class="act-btn primary" data-act="send" data-id="' + m.id + '">' + ui.send + '</button>');
+      if (m.status === 'failed')  btns.push('<button class="act-btn primary" data-act="send" data-id="' + m.id + '">' + ui.save + '</button>');
+      btns.push('<button class="act-btn" data-act="edit" data-id="' + m.id + '">' + ui.edit + '</button>');
+      btns.push('<button class="act-btn" data-act="redo" data-id="' + m.id + '">' + ui.redo + '</button>');
+      btns.push('<button class="act-btn" data-act="del" data-id="' + m.id + '">' + ui.del + '</button>');
+      actions = '<div class="actions">' + btns.join('') + '</div>';
+    }
+
+    return '<div class="row ' + (mine ? 'mine' : 'theirs') + cls + '">' +
+             '<div class="msg">' + body + '</div>' + actions +
+           '</div>';
+  }).join('');
+}
+
+function render() {
+  const dLog = $('doctor-log'), pLog = $('patient-log');
+  const dBottom = dLog.scrollHeight - dLog.scrollTop - dLog.clientHeight < 80;
+  const pBottom = pLog.scrollHeight - pLog.scrollTop - pLog.clientHeight < 80;
+  dLog.innerHTML = renderPanel('doctor');
+  pLog.innerHTML = renderPanel('patient');
+  if (dBottom) dLog.scrollTop = dLog.scrollHeight;
+  if (pBottom) pLog.scrollTop = pLog.scrollHeight;
+
+  if (state.editingId) {
+    const box = $('edit-' + state.editingId);
+    if (box && document.activeElement !== box) {
+      box.focus();
+      box.setSelectionRange(box.value.length, box.value.length);
+    }
+  }
+}
+
 // ===== 音声認識 =====
 function startListening(speaker) {
-  if (!SR) return;
-  if (state.activeSpeaker) { stopListening(); return; }
+  if (!SR || state.activeSpeaker) return;
+  if (state.editingId) closeEdit();
 
   const isDoctor = speaker === 'doctor';
-  const lang = isDoctor ? 'ja-JP' : LANGS[state.patientLang].rec;
-  const msg = { speaker, ja: '', other: '', interimJa: '', interimOther: '' };
+  const msg = {
+    id: nextId++, speaker, lang: state.patientLang,
+    src: '', dst: '', interim: '', status: 'listening', token: 0,
+  };
   state.messages.push(msg);
   state.activeSpeaker = speaker;
+  aborting = false;
 
   recognition = new SR();
-  recognition.lang = lang;
+  recognition.lang = isDoctor ? 'ja-JP' : LANGS[state.patientLang].rec;
   recognition.continuous = true;
   recognition.interimResults = true;
 
@@ -400,62 +582,37 @@ function startListening(speaker) {
     for (let i = e.resultIndex; i < e.results.length; i++) {
       const r = e.results[i];
       if (r.isFinal) {
-        handleFinalSegment(msg, r[0].transcript.trim(), isDoctor);
+        const t = r[0].transcript.trim();
+        if (t) {
+          // 日本語・中国語は単語の間に空白を入れない
+          const sep = /[぀-ヿ一-鿿]/.test(t) ? '' : ' ';
+          msg.src += (msg.src ? sep : '') + t;
+          // 確認モードでなければ、話している途中でも訳を出す(読み上げは最後だけ)
+          if (!state.confirmMode) retranslate(msg, false);
+        }
       } else {
         interim += r[0].transcript;
       }
     }
-    if (isDoctor) { msg.interimJa = interim; msg.interimOther = interim ? '…' : ''; }
-    else { msg.interimOther = interim; msg.interimJa = interim ? '…' : ''; }
+    msg.interim = interim;
     render();
   };
+
   recognition.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
       const m = micDeniedMessage();
       if (m) showBanner(m, 12000);
     } else if (e.error === 'network') {
       showBanner('音声認識サーバーに接続できませんでした。\nWi-Fi など通信状態を確認してください。');
-    } else if (e.error === 'no-speech') {
+    } else if (e.error === 'no-speech' && !msg.src) {
       showBanner('声が聞き取れませんでした。もう一度お試しください。', 3000);
     }
-    finishListening(msg);
   };
+
   recognition.onend = () => finishListening(msg);
 
   recognition.start();
-  updateMicButtons();
-  render();
-}
-
-async function handleFinalSegment(msg, text, isDoctor) {
-  if (!text) return;
-  const sep = /[぀-ヿ一-鿿]/.test(text) ? '' : ' ';
-  if (isDoctor) {
-    msg.ja += (msg.ja ? sep : '') + text;
-    msg.interimJa = '';
-  } else {
-    msg.other += (msg.other ? sep : '') + text;
-    msg.interimOther = '';
-  }
-  render();
-  try {
-    const tl = state.patientLang;
-    if (isDoctor) {
-      const t = await translate(text, 'ja', tl);
-      msg.other += (msg.other && msg.other !== '…' ? ' ' : '') + t;
-      if (msg.other.startsWith('…')) msg.other = msg.other.replace(/^…\s*/, '');
-      msg.interimOther = '';
-      speak(t, LANGS[tl].tts);
-    } else {
-      const t = await translate(text, tl, 'ja');
-      msg.ja += (msg.ja && msg.ja !== '…' ? '' : '') + t;
-      if (msg.ja.startsWith('…')) msg.ja = msg.ja.replace(/^…\s*/, '');
-      msg.interimJa = '';
-      speak(t, 'ja-JP');
-    }
-  } catch (err) {
-    state.messages.push({ speaker: msg.speaker, ja: '(翻訳エラー: 通信を確認してください)', other: '(Translation error)', interimJa: '', interimOther: '', error: true });
-  }
+  updateControls();
   render();
 }
 
@@ -463,30 +620,103 @@ function stopListening() {
   if (recognition) { try { recognition.stop(); } catch (e) {} }
 }
 
+// 録音を取り消す(聞き取った内容を捨てる)
+function abortListening() {
+  if (!recognition) return;
+  aborting = true;
+  try { recognition.abort(); } catch (e) { try { recognition.stop(); } catch (e2) {} }
+}
+
 function finishListening(msg) {
-  msg.interimJa = '';
-  msg.interimOther = '';
-  // 何も話さなかった空メッセージは消す
-  if (!msg.ja && !msg.other) {
-    const idx = state.messages.indexOf(msg);
-    if (idx >= 0) state.messages.splice(idx, 1);
-  }
-  state.activeSpeaker = null;
+  msg.interim = '';
   recognition = null;
-  updateMicButtons();
+  state.activeSpeaker = null;
+
+  // 取り消された、または何も聞き取れなかった場合は消す
+  if (aborting || !msg.src.trim()) {
+    removeMessage(msg.id);
+    aborting = false;
+    updateControls();
+    render();
+    return;
+  }
+
+  if (state.confirmMode) {
+    msg.status = 'pending';       // 「訳して送る」を押すまで訳さない
+  } else {
+    retranslate(msg, true);       // 最終確定。ここで読み上げる
+  }
+  updateControls();
   render();
 }
 
+// ===== メッセージ操作(修正・言い直す・削除) =====
+function removeMessage(id) {
+  const i = state.messages.findIndex(m => m.id === id);
+  if (i >= 0) state.messages.splice(i, 1);
+  if (state.editingId === id) state.editingId = null;
+}
+
+function openEdit(id) {
+  const m = msgById(id);
+  if (!m) return;
+  if (state.activeSpeaker) stopListening();
+  m.draft = m.src;
+  state.editingId = id;
+  render();
+}
+
+function closeEdit() {
+  state.editingId = null;
+  render();
+}
+
+function saveEdit(id) {
+  const m = msgById(id);
+  const box = $('edit-' + id);
+  if (!m || !box) return;
+  const text = box.value.trim();
+  state.editingId = null;
+  if (!text) { removeMessage(id); render(); return; }
+  m.src = text;
+  retranslate(m, true);
+  render();
+}
+
+// 消して、すぐにもう一度その人のマイクを開く
+function redoMessage(id) {
+  const m = msgById(id);
+  if (!m) return;
+  const speaker = m.speaker;
+  if (state.activeSpeaker) { abortListening(); }
+  removeMessage(id);
+  render();
+  setTimeout(() => startListening(speaker), 150);
+}
+
+function handleAction(act, id) {
+  if (act === 'edit') openEdit(id);
+  else if (act === 'canceledit') closeEdit();
+  else if (act === 'save') saveEdit(id);
+  else if (act === 'redo') redoMessage(id);
+  else if (act === 'del') { removeMessage(id); render(); }
+  else if (act === 'send') { const m = msgById(id); if (m) retranslate(m, true); }
+}
+
 // ===== UI =====
-function updateMicButtons() {
+function updateControls() {
   const L = LANGS[state.patientLang];
   const dBtn = $('doctor-mic'), pBtn = $('patient-mic');
-  dBtn.classList.toggle('recording', state.activeSpeaker === 'doctor');
-  pBtn.classList.toggle('recording', state.activeSpeaker === 'patient');
-  dBtn.disabled = state.activeSpeaker === 'patient';
-  pBtn.disabled = state.activeSpeaker === 'doctor';
-  $('doctor-mic-label').textContent = state.activeSpeaker === 'doctor' ? '録音中… タップで終了' : 'タップして話す';
-  $('patient-mic-label').textContent = state.activeSpeaker === 'patient' ? L.micRec : L.mic;
+  const dRec = state.activeSpeaker === 'doctor', pRec = state.activeSpeaker === 'patient';
+  dBtn.classList.toggle('recording', dRec);
+  pBtn.classList.toggle('recording', pRec);
+  dBtn.disabled = pRec;
+  pBtn.disabled = dRec;
+  $('doctor-mic-label').textContent = dRec ? '録音中… タップで終了' : 'タップして話す';
+  $('patient-mic-label').textContent = pRec ? L.micRec : L.mic;
+  $('doctor-abort').classList.toggle('show', dRec);
+  $('patient-abort').classList.toggle('show', pRec);
+  $('patient-abort').textContent = L.abort;
 }
 
 function applyPatientLang() {
@@ -496,7 +726,7 @@ function applyPatientLang() {
   document.querySelectorAll('.lang-chip').forEach(b => {
     b.classList.toggle('active', b.dataset.lang === state.patientLang);
   });
-  updateMicButtons();
+  updateControls();
 }
 
 let bannerTimer = null;
@@ -510,32 +740,47 @@ function showBanner(text, ms) {
 
 // ===== 初期化 =====
 function init() {
-  const chips = Object.entries(LANGS).map(([code, L]) =>
+  $('lang-chips').innerHTML = Object.entries(LANGS).map(([code, L]) =>
     '<button class="lang-chip" data-lang="' + code + '">' + L.label + '</button>'
   ).join('');
-  $('lang-chips').innerHTML = chips;
   document.querySelectorAll('.lang-chip').forEach(b => {
     b.addEventListener('click', () => {
       if (state.activeSpeaker) stopListening();
       state.patientLang = b.dataset.lang;
       applyPatientLang();
+      render();
     });
   });
 
-  $('doctor-mic').addEventListener('click', () => {
-    state.activeSpeaker === 'doctor' ? stopListening() : startListening('doctor');
+  $('doctor-mic').addEventListener('click', () =>
+    state.activeSpeaker === 'doctor' ? stopListening() : startListening('doctor'));
+  $('patient-mic').addEventListener('click', () =>
+    state.activeSpeaker === 'patient' ? stopListening() : startListening('patient'));
+  $('doctor-abort').addEventListener('click', abortListening);
+  $('patient-abort').addEventListener('click', abortListening);
+
+  // 吹き出しの操作ボタン(イベント委譲)
+  ['doctor-log', 'patient-log'].forEach(logId => {
+    $(logId).addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-act]');
+      if (btn) handleAction(btn.dataset.act, Number(btn.dataset.id));
+    });
   });
-  $('patient-mic').addEventListener('click', () => {
-    state.activeSpeaker === 'patient' ? stopListening() : startListening('patient');
-  });
+
   $('tts-btn').addEventListener('click', () => {
     state.tts = !state.tts;
     $('tts-btn').classList.toggle('on', state.tts);
     $('tts-btn').textContent = state.tts ? '🔊 読み上げ' : '🔇 読み上げオフ';
   });
+  $('confirm-btn').addEventListener('click', () => {
+    state.confirmMode = !state.confirmMode;
+    $('confirm-btn').classList.toggle('on', state.confirmMode);
+    $('confirm-btn').textContent = state.confirmMode ? '✓ 確認してから訳す(オン)' : '✓ 確認してから訳す';
+  });
   $('clear-btn').addEventListener('click', () => {
-    if (state.activeSpeaker) stopListening();
+    if (state.activeSpeaker) abortListening();
     state.messages = [];
+    state.editingId = null;
     render();
   });
 
@@ -546,7 +791,6 @@ function init() {
       await navigator.clipboard.writeText(url);
       $('notice-copy').textContent = '✓ コピーしました';
     } catch (e) {
-      // クリップボードが使えない環境では、URL を選択状態にして手動コピーしてもらう
       const r = document.createRange();
       r.selectNodeContents($('notice-url'));
       const sel = getSelection();
@@ -558,7 +802,6 @@ function init() {
   });
 
   showBrowserNotice();
-
   applyPatientLang();
   render();
 }
