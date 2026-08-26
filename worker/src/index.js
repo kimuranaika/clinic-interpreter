@@ -58,6 +58,22 @@ function buildSystemPrompt(fromName, toName) {
   ].join('\n');
 }
 
+// effort を受け付けないモデル(Haiku 4.5 など)には送らない。送ると 400 になる。
+const NO_EFFORT = /haiku|sonnet-4-5|claude-3/;
+
+function buildPayload(env, from, to, text) {
+  const model = env.MODEL || 'claude-opus-5';
+  const payload = {
+    model,
+    max_tokens: 2000,
+    system: buildSystemPrompt(LANG_NAMES[from], LANG_NAMES[to]),
+    messages: [{ role: 'user', content: text }],
+  };
+  // 翻訳は考え込む必要がないので、待ち時間を短くするため effort は low
+  if (!NO_EFFORT.test(model)) payload.output_config = { effort: 'low' };
+  return payload;
+}
+
 export default {
   async fetch(request, env) {
     const origin = request.headers.get('Origin') || '';
@@ -93,14 +109,7 @@ export default {
           'x-api-key': env.ANTHROPIC_API_KEY,
           'anthropic-version': '2023-06-01',
         },
-        body: JSON.stringify({
-          model: env.MODEL || 'claude-opus-5',
-          max_tokens: 2000,
-          // 翻訳は考え込む必要がないので、待ち時間を短くするため effort は low
-          output_config: { effort: 'low' },
-          system: buildSystemPrompt(LANG_NAMES[from], LANG_NAMES[to]),
-          messages: [{ role: 'user', content: text }],
-        }),
+        body: JSON.stringify(buildPayload(env, from, to, text)),
       });
     } catch (e) {
       return json({ error: 'network', detail: String(e).slice(0, 200) }, 502, cors);

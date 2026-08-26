@@ -76,8 +76,20 @@ Claude を使う理由は、Google/DeepL では以下が落ちるため(2026-08-
 cd "/Users/kimurahitoshi/Claude test/診察通訳/worker" && npx wrangler deploy
 ```
 
-モデルを変える(速度を優先したい等)ときは `worker/wrangler.jsonc` の `MODEL` を
-`claude-sonnet-5` などに書き換えて再デプロイする。
+### モデルの選定(2026-08-26 実測)
+診察文12件で比較した結果、**claude-haiku-4-5 を採用**。
+
+| モデル | 正答 | 応答速度(中央値) |
+|---|---|---|
+| claude-opus-5 | 12/12 | 約2,700ms |
+| **claude-haiku-4-5** | **12/12** | **約850ms** |
+| (参考)Google翻訳 | 9/12 | 約300ms |
+
+訳文の質は両モデルとも差がなく、Haiku が3倍速いため速度を優先した。
+より丁寧な訳が欲しくなったら `worker/wrangler.jsonc` の `MODEL` を
+`claude-opus-5` や `claude-sonnet-5` に書き換えて再デプロイする。
+
+注意: Haiku 4.5 は `effort` パラメータ非対応。`src/index.js` の `NO_EFFORT` で送り分けている。
 
 APIキーを入れ替えるとき:
 
