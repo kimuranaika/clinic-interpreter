@@ -132,9 +132,61 @@
     font-size: 17px;
     line-height: 1.6;
     max-width: 90%;
+    white-space: pre-line;
     z-index: 50;
     display: none;
   }
+
+  /* ブラウザが対応していないときの全画面案内 */
+  .notice-overlay {
+    position: fixed;
+    inset: 0;
+    background: rgba(15, 23, 42, 0.96);
+    color: #f1f5f9;
+    z-index: 100;
+    display: none;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    padding: 28px;
+    text-align: center;
+    overflow-y: auto;
+  }
+  .notice-overlay.show { display: flex; }
+  .notice-overlay h2 { font-size: 26px; margin-bottom: 6px; color: #fff; }
+  .notice-overlay .lead { font-size: 17px; color: #fbbf24; margin-bottom: 20px; }
+  .notice-overlay ol {
+    text-align: left;
+    font-size: 17px;
+    line-height: 1.9;
+    max-width: 520px;
+    margin: 0 0 22px 22px;
+  }
+  .notice-overlay ol li { margin-bottom: 8px; }
+  .notice-url {
+    background: #0f172a;
+    border: 1px solid #334155;
+    border-radius: 8px;
+    padding: 12px 16px;
+    font-size: 15px;
+    word-break: break-all;
+    max-width: 520px;
+    margin-bottom: 16px;
+    -webkit-user-select: all;
+    user-select: all;
+  }
+  .notice-actions { display: flex; gap: 12px; flex-wrap: wrap; justify-content: center; }
+  .notice-btn {
+    border: none;
+    border-radius: 999px;
+    padding: 14px 28px;
+    font-size: 17px;
+    font-weight: 600;
+    cursor: pointer;
+    background: #2563eb;
+    color: #fff;
+  }
+  .notice-btn.ghost { background: transparent; border: 1px solid #475569; color: #cbd5e1; font-weight: 400; }
 </style>
 </head>
 <body>
@@ -179,6 +231,17 @@
 
   <div class="banner" id="banner"></div>
 
+  <div class="notice-overlay" id="notice">
+    <h2 id="notice-title">Safari で開いてください</h2>
+    <p class="lead" id="notice-lead">今のブラウザではマイクが使えません</p>
+    <ol id="notice-steps"></ol>
+    <div class="notice-url" id="notice-url"></div>
+    <div class="notice-actions">
+      <button class="notice-btn" id="notice-copy">URL をコピー</button>
+      <button class="notice-btn ghost" id="notice-close">閉じる</button>
+    </div>
+  </div>
+
 <script>
 // ===== 言語定義 =====
 const LANGS = {
@@ -201,6 +264,78 @@ const state = {
 const $ = id => document.getElementById(id);
 const SR = window.SpeechRecognition || window.webkitSpeechRecognition;
 let recognition = null;
+
+// ===== ブラウザ判定 =====
+// iOS では Safari 以外(Chrome / Edge / Firefox / LINE・Google アプリの内蔵ブラウザ)は
+// マイクの音声認識が使えない。開いた時点で気づけるように判定する。
+function inspectBrowser() {
+  const ua = navigator.userAgent;
+  const isIOS = /iPad|iPhone|iPod/.test(ua) ||
+                (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+  const inAppPatterns = [
+    [/CriOS/, 'Chrome'], [/EdgiOS/, 'Edge'], [/FxiOS/, 'Firefox'],
+    [/GSA\//, 'Google アプリ'], [/Line\//, 'LINE'], [/FBAN|FBAV/, 'Facebook'],
+    [/Instagram/, 'Instagram'], [/Twitter/, 'X (Twitter)'],
+  ];
+  let otherBrowser = null;
+  for (const [re, name] of inAppPatterns) {
+    if (re.test(ua)) { otherBrowser = name; break; }
+  }
+  return { isIOS, otherBrowser, isSecure: window.isSecureContext };
+}
+
+function showBrowserNotice() {
+  const { isIOS, otherBrowser, isSecure } = inspectBrowser();
+  const steps = $('notice-steps');
+  $('notice-url').textContent = location.href;
+
+  if (!isSecure) {
+    $('notice-title').textContent = 'このURLではマイクが使えません';
+    $('notice-lead').textContent = '安全な接続(https)のURLで開く必要があります';
+    steps.innerHTML =
+      '<li>下の URL をコピーしてください</li>' +
+      '<li><b>https://kimuranaika.github.io/clinic-interpreter/</b> を開いてください</li>';
+    $('notice-url').textContent = 'https://kimuranaika.github.io/clinic-interpreter/';
+  } else if (isIOS && otherBrowser) {
+    $('notice-title').textContent = 'Safari で開いてください';
+    $('notice-lead').textContent = '今は「' + otherBrowser + '」で開いています。iPad ではSafari以外のブラウザはマイクが使えません。';
+    steps.innerHTML =
+      '<li>画面右下(または右上)の <b>⋮</b> や <b>共有ボタン</b> をタップ</li>' +
+      '<li>メニューから <b>「Safariで開く」</b> を選ぶ<br>' +
+      '<span style="font-size:15px;color:#94a3b8;">見つからない場合は、下の「URL をコピー」を押してから、ホーム画面の Safari を開いてアドレス欄に貼り付けてください</span></li>' +
+      '<li>Safari で開いたら、マイクのボタンを押す</li>' +
+      '<li>「マイクの使用を許可しますか？」と出たら <b>「許可」</b> をタップ</li>';
+  } else if (!SR) {
+    $('notice-title').textContent = 'このブラウザは音声認識に非対応です';
+    $('notice-lead').textContent = 'iPad の Safari、PC の Chrome / Edge / Safari でお使いください';
+    steps.innerHTML =
+      '<li>下の「URL をコピー」を押す</li>' +
+      '<li>Safari(iPad)または Chrome(PC)を開く</li>' +
+      '<li>アドレス欄に貼り付けて開く</li>';
+  } else {
+    return; // 問題なし
+  }
+  $('notice').classList.add('show');
+}
+
+// マイク拒否時の案内(Safari で「許可しない」を押してしまった場合など)
+function micDeniedMessage() {
+  const { isIOS, otherBrowser } = inspectBrowser();
+  if (isIOS && otherBrowser) {
+    showBrowserNotice();
+    return null;
+  }
+  if (isIOS) {
+    return 'マイクが使えませんでした。\n\n' +
+           '① iPad の「設定」→「Safari」→「マイク」を「確認」にする\n' +
+           '② 「設定」→「プライバシーとセキュリティ」→「マイク」→ Safari をオンにする\n' +
+           '③ このページを再読み込みして、もう一度ボタンを押す\n' +
+           '④ 「許可」をタップする';
+  }
+  return 'マイクが使えませんでした。\n' +
+         'アドレス欄の左にあるアイコンからマイクを「許可」に変更し、\n' +
+         'ページを再読み込みしてください。';
+}
 
 // ===== 翻訳 =====
 async function translate(text, from, to) {
@@ -276,7 +411,12 @@ function startListening(speaker) {
   };
   recognition.onerror = (e) => {
     if (e.error === 'not-allowed' || e.error === 'service-not-allowed') {
-      showBanner('マイクが使えません。ブラウザのマイク許可を確認してください。\n(iPadで使う場合は https でのアクセスが必要です)');
+      const m = micDeniedMessage();
+      if (m) showBanner(m, 12000);
+    } else if (e.error === 'network') {
+      showBanner('音声認識サーバーに接続できませんでした。\nWi-Fi など通信状態を確認してください。');
+    } else if (e.error === 'no-speech') {
+      showBanner('声が聞き取れませんでした。もう一度お試しください。', 3000);
     }
     finishListening(msg);
   };
@@ -359,11 +499,13 @@ function applyPatientLang() {
   updateMicButtons();
 }
 
-function showBanner(text) {
+let bannerTimer = null;
+function showBanner(text, ms) {
   const b = $('banner');
   b.textContent = text;
   b.style.display = 'block';
-  setTimeout(() => { b.style.display = 'none'; }, 6000);
+  clearTimeout(bannerTimer);
+  bannerTimer = setTimeout(() => { b.style.display = 'none'; }, ms || 6000);
 }
 
 // ===== 初期化 =====
@@ -397,11 +539,25 @@ function init() {
     render();
   });
 
-  if (!SR) {
-    showBanner('このブラウザは音声認識に対応していません。iPadのSafari、またはPCのChrome/Edge/Safariでお使いください。');
-    $('doctor-mic').disabled = true;
-    $('patient-mic').disabled = true;
-  }
+  $('notice-close').addEventListener('click', () => $('notice').classList.remove('show'));
+  $('notice-copy').addEventListener('click', async () => {
+    const url = $('notice-url').textContent;
+    try {
+      await navigator.clipboard.writeText(url);
+      $('notice-copy').textContent = '✓ コピーしました';
+    } catch (e) {
+      // クリップボードが使えない環境では、URL を選択状態にして手動コピーしてもらう
+      const r = document.createRange();
+      r.selectNodeContents($('notice-url'));
+      const sel = getSelection();
+      sel.removeAllRanges();
+      sel.addRange(r);
+      $('notice-copy').textContent = 'URLを長押しでコピー';
+    }
+    setTimeout(() => { $('notice-copy').textContent = 'URL をコピー'; }, 3000);
+  });
+
+  showBrowserNotice();
 
   applyPatientLang();
   render();
