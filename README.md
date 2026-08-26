@@ -43,8 +43,47 @@
 
 ## 仕組み
 - 音声認識: ブラウザ内蔵の Web Speech API(Safari / Chrome / Edge 対応)
-- 翻訳: Google 翻訳の非公式エンドポイント(APIキー不要。ただし無保証なので、本格運用時は正式な翻訳APIへの置き換えを検討)
+- 翻訳: **Claude(Anthropic API)**。Cloudflare Workers 上の中継サーバー経由
 - 読み上げ: ブラウザ内蔵の speechSynthesis
+
+### 翻訳エンジンについて
+中央バー右端に、いまどちらで訳しているかが出る。
+
+| 表示 | 意味 |
+|---|---|
+| `AI通訳` | 正常。Claude が「診察の会話」という文脈込みで訳している |
+| `⚠ 簡易翻訳` | 中継サーバーに繋がらず Google 翻訳に退避中。訳の質が落ちるので注意 |
+
+Claude を使う理由は、Google/DeepL では以下が落ちるため(2026-08-26 に実測):
+
+- 慣用句: "under the weather" → 「天気が悪い」(正: 体調がすぐれない)
+- 日本語の含み: 「様子を見ましょう」 → "Let's take a look"(意味が逆)
+- 服用方法の欠落: 「痛み止めを頓服で出します」 → "I'll give you some painkillers"(頓服が消える)
+
+中継サーバーに「これは診察の会話です・服用方法は省略しないこと」と指示することで、
+この3つをまとめて防いでいる。
+
+### 中継サーバー(worker/)
+`worker/src/index.js` が Cloudflare Workers 上で動く。APIキーをブラウザに晒さないための中継役。
+
+- URL: https://clinic-interpreter-api.kimura-clinic.workers.dev
+- Cloudflare アカウント: kimuranaikashounika@gmail.com
+- **APIキーはコードにもGitにも入っていない**。Cloudflare の secret に登録してある
+
+更新するとき:
+
+```bash
+cd "/Users/kimurahitoshi/Claude test/診察通訳/worker" && npx wrangler deploy
+```
+
+モデルを変える(速度を優先したい等)ときは `worker/wrangler.jsonc` の `MODEL` を
+`claude-sonnet-5` などに書き換えて再デプロイする。
+
+APIキーを入れ替えるとき:
+
+```bash
+cd "/Users/kimurahitoshi/Claude test/診察通訳/worker" && npx wrangler secret put ANTHROPIC_API_KEY
+```
 
 ## 動作確認(Mac)
 Claude Code の Browser プレビュー(`shinsatsu-tsuyaku`)、または:

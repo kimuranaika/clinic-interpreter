@@ -171,6 +171,8 @@
     cursor: pointer;
   }
   .tool-btn.on { background: #2563eb; border-color: #2563eb; color: #fff; }
+  .engine { font-size: 12px; color: #64748b; }
+  .engine.fallback { color: #fbbf24; font-weight: 600; }
 
   .banner {
     position: fixed;
@@ -266,6 +268,7 @@
     <button class="tool-btn on" id="tts-btn">🔊 読み上げ</button>
     <button class="tool-btn" id="confirm-btn">✓ 確認してから訳す</button>
     <button class="tool-btn" id="clear-btn">🗑 全部消す</button>
+    <span class="engine" id="engine">AI通訳</span>
   </div>
 
   <!-- 医師側(下) -->
@@ -447,13 +450,64 @@ function micDeniedMessage() {
 }
 
 // ===== 翻訳 =====
-async function translate(text, from, to) {
+// ふだんは Cloudflare 上の中継サーバー経由で Claude に訳させる。
+// 「これは診察の会話です」という文脈を渡せるので、慣用句や服用方法の指示が落ちにくい。
+// 中継が落ちているときだけ Google に切り替えて、診察が止まらないようにする。
+const TRANSLATE_API = 'https://clinic-interpreter-api.kimura-clinic.workers.dev/';
+
+async function translateViaClaude(text, from, to) {
+  const ctrl = new AbortController();
+  const timer = setTimeout(() => ctrl.abort(), 12000);
+  try {
+    const res = await fetch(TRANSLATE_API, {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ text, from, to }),
+      signal: ctrl.signal,
+    });
+    if (!res.ok) throw new Error('api ' + res.status);
+    const d = await res.json();
+    if (!d.translation) throw new Error('no translation');
+    return d.translation;
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+async function translateViaGoogle(text, from, to) {
   const url = 'https://translate.googleapis.com/translate_a/single?client=gtx&sl=' + from +
               '&tl=' + to + '&dt=t&q=' + encodeURIComponent(text);
   const res = await fetch(url);
   if (!res.ok) throw new Error('translate http ' + res.status);
   const data = await res.json();
   return data[0].map(seg => seg[0]).join('');
+}
+
+async function translate(text, from, to) {
+  try {
+    const t = await translateViaClaude(text, from, to);
+    setEngine('ai');
+    return t;
+  } catch (e) {
+    const t = await translateViaGoogle(text, from, to);
+    setEngine('fallback');   // 医師に品質が落ちていることを知らせる
+    return t;
+  }
+}
+
+// いまどちらの翻訳を使っているかを中央バーに表示する
+function setEngine(mode) {
+  const el = $('engine');
+  if (!el) return;
+  if (mode === 'fallback') {
+    el.textContent = '\u26a0 \u7c21\u6613\u7ffb\u8a33';
+    el.classList.add('fallback');
+    el.title = 'AI\u901a\u8a33\u306b\u63a5\u7d9a\u3067\u304d\u306a\u3044\u305f\u3081\u3001\u7c21\u6613\u7ffb\u8a33\u306b\u5207\u308a\u66ff\u308f\u3063\u3066\u3044\u307e\u3059';
+  } else {
+    el.textContent = 'AI\u901a\u8a33';
+    el.classList.remove('fallback');
+    el.title = '';
+  }
 }
 
 // メッセージ全文をまとめて訳し直す。
