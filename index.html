@@ -422,14 +422,15 @@ function showBrowserNotice() {
       '<li>Safari で開いたら、マイクのボタンを押す</li>' +
       '<li>「マイクの使用を許可しますか？」と出たら <b>「許可」</b> をタップ</li>';
   } else if (isIOS && isStandalone) {
-    $('notice-title').textContent = 'アイコンを入れ直してください';
+    $('notice-title').textContent = 'Safari から開いてください';
     $('notice-lead').textContent = 'ホーム画面のアイコンから開くと、iOSの制限でマイクが使えません';
     steps.innerHTML =
-      '<li>ホーム画面の<b>このアプリのアイコンを長押しして削除</b>する<br>' +
-      '<span style="font-size:15px;color:#94a3b8;">(アプリを削除→ブックマークも削除)</span></li>' +
-      '<li><b>Safari</b> を開いて、下のURLを入力する</li>' +
-      '<li>共有ボタン → <b>「ホーム画面に追加」</b>で入れ直す</li>' +
-      '<li>新しいアイコンから開くと、上にアドレス欄がある画面になり、マイクが使えます</li>';
+      '<li><b>Safari</b> を開いて、下のURLを開く<br>' +
+      '<span style="font-size:15px;color:#94a3b8;">(「URL をコピー」を押してからアドレス欄に貼り付け)</span></li>' +
+      '<li>マイクのボタンを押して <b>「許可」</b> をタップ → これで使えます</li>' +
+      '<li>毎回すぐ開けるように、Safariの<b>共有ボタン → 「お気に入りに追加」</b>をしておく<br>' +
+      '<span style="font-size:15px;color:#94a3b8;">※「ホーム画面に追加」は選ばないでください。またマイクが使えなくなります</span></li>' +
+      '<li>ホーム画面にある<b>今のアイコンは長押しして削除</b>してよいです(使えないため)</li>';
     $('notice-url').textContent = 'https://kimuranaika.github.io/clinic-interpreter/';
   } else if (!SR) {
     $('notice-title').textContent = 'このブラウザは音声認識に非対応です';

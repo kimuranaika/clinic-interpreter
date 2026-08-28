@@ -112,7 +112,14 @@ python3 -m http.server 8735 --directory "/Users/kimurahitoshi/Claude test/診察
 GitHub Pages(リポジトリ: kimuranaika/clinic-interpreter、公開リポジトリ)で配信。
 ブラウザのマイクは https のサイトでしか動かないため(localhost だけ例外)、
 iPad の Safari では必ずこの URL を開くこと。初回にマイク許可のダイアログが出るので「許可」する。
-ホーム画面に追加しておくとアプリのように起動できる。
+
+### 「ホーム画面に追加」は使わないこと(重要)
+iOS では、ホーム画面のアイコンから「独立アプリ」として起動すると
+**音声認識(webkitSpeechRecognition)が動かない**。Safari で開けば動く。
+アプリ側で独立起動を検出して案内を出すようにしてあるが、そもそも追加しないのが安全。
+
+よく使うなら Safari の**「お気に入りに追加」**にしておく。
+(`apple-mobile-web-app-capable` メタタグは 2026-08-26 に削除済み。再追加しないこと)
 
 ### 必ず Safari で開くこと(重要)
 iOS では **Safari 以外のブラウザではマイクが使えない**。これは Apple の仕様で、
