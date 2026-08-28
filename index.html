@@ -302,46 +302,47 @@
 
 <script>
 // ===== 言語定義 =====
+// label: 中央バーの言語切替チップの表記。中央バーは医師が操作するので日本語にする
 // ui: 患者側パネルに出すボタン等の文言(患者が自分の言葉で操作できるように)
 const LANGS = {
   'en': {
-    label: 'English', rec: 'en-US', tts: 'en-US', role: 'Patient',
+    label: '英語', rec: 'en-US', tts: 'en-US', role: 'Patient',
     hint: 'Tap the button and speak', mic: 'Speak', micRec: 'Listening… tap to stop', abort: '✕ Cancel',
     ui: { edit: '✏️ Edit', redo: '🔄 Say again', del: '🗑 Delete', send: '✓ Send',
           save: 'Translate', cancel: 'Cancel', translating: 'Translating…', waiting: 'Check, then tap Send', failed: 'Translation failed. Tap to retry.' }
   },
   'es': {
-    label: 'Español', rec: 'es-ES', tts: 'es-ES', role: 'Paciente',
+    label: 'スペイン語', rec: 'es-ES', tts: 'es-ES', role: 'Paciente',
     hint: 'Pulse el botón y hable', mic: 'Hablar', micRec: 'Escuchando… pulse para parar', abort: '✕ Cancelar',
     ui: { edit: '✏️ Editar', redo: '🔄 Repetir', del: '🗑 Borrar', send: '✓ Enviar',
           save: 'Traducir', cancel: 'Cancelar', translating: 'Traduciendo…', waiting: 'Revise y pulse Enviar', failed: 'Error de traducción. Toque para reintentar.' }
   },
   'zh-CN': {
-    label: '中文', rec: 'zh-CN', tts: 'zh-CN', role: '患者',
+    label: '中国語', rec: 'zh-CN', tts: 'zh-CN', role: '患者',
     hint: '请按下按钮说话', mic: '说话', micRec: '正在听… 点击停止', abort: '✕ 取消',
     ui: { edit: '✏️ 修改', redo: '🔄 重说', del: '🗑 删除', send: '✓ 发送',
           save: '翻译', cancel: '取消', translating: '翻译中…', waiting: '确认后点击发送', failed: '翻译失败，点击重试。' }
   },
   'ko': {
-    label: '한국어', rec: 'ko-KR', tts: 'ko-KR', role: '환자',
+    label: '韓国語', rec: 'ko-KR', tts: 'ko-KR', role: '환자',
     hint: '버튼을 누르고 말하세요', mic: '말하기', micRec: '듣는 중… 탭하여 정지', abort: '✕ 취소',
     ui: { edit: '✏️ 수정', redo: '🔄 다시 말하기', del: '🗑 삭제', send: '✓ 보내기',
           save: '번역', cancel: '취소', translating: '번역 중…', waiting: '확인 후 보내기를 누르세요', failed: '번역 실패. 탭하여 다시 시도.' }
   },
   'vi': {
-    label: 'Tiếng Việt', rec: 'vi-VN', tts: 'vi-VN', role: 'Bệnh nhân',
+    label: 'ベトナム語', rec: 'vi-VN', tts: 'vi-VN', role: 'Bệnh nhân',
     hint: 'Nhấn nút và nói', mic: 'Nói', micRec: 'Đang nghe… nhấn để dừng', abort: '✕ Hủy',
     ui: { edit: '✏️ Sửa', redo: '🔄 Nói lại', del: '🗑 Xóa', send: '✓ Gửi',
           save: 'Dịch', cancel: 'Hủy', translating: 'Đang dịch…', waiting: 'Kiểm tra rồi nhấn Gửi', failed: 'Dịch lỗi. Nhấn để thử lại.' }
   },
   'pt': {
-    label: 'Português', rec: 'pt-BR', tts: 'pt-BR', role: 'Paciente',
+    label: 'ポルトガル語', rec: 'pt-BR', tts: 'pt-BR', role: 'Paciente',
     hint: 'Toque no botão e fale', mic: 'Falar', micRec: 'Ouvindo… toque para parar', abort: '✕ Cancelar',
     ui: { edit: '✏️ Editar', redo: '🔄 Repetir', del: '🗑 Apagar', send: '✓ Enviar',
           save: 'Traduzir', cancel: 'Cancelar', translating: 'Traduzindo…', waiting: 'Confira e toque em Enviar', failed: 'Falha na tradução. Toque para tentar.' }
   },
   'ne': {
-    label: 'नेपाली', rec: 'ne-NP', tts: 'ne-NP', role: 'बिरामी',
+    label: 'ネパール語', rec: 'ne-NP', tts: 'ne-NP', role: 'बिरामी',
     hint: 'बटन थिचेर बोल्नुहोस्', mic: 'बोल्नुहोस्', micRec: 'सुन्दैछ… रोक्न ट्याप गर्नुहोस्', abort: '✕ रद्द',
     ui: { edit: '✏️ सम्पादन', redo: '🔄 फेरि भन्नुहोस्', del: '🗑 मेटाउनुहोस्', send: '✓ पठाउनुहोस्',
           save: 'अनुवाद', cancel: 'रद्द', translating: 'अनुवाद हुँदै…', waiting: 'जाँचेर पठाउनुहोस् थिच्नुहोस्', failed: 'अनुवाद असफल। पुन: प्रयास गर्न ट्याप गर्नुहोस्।' }
