@@ -3,7 +3,6 @@
 <head>
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
-<meta name="apple-mobile-web-app-capable" content="yes">
 <title>診察通訳 - Clinic Interpreter</title>
 <style>
   * { margin: 0; padding: 0; box-sizing: border-box; -webkit-tap-highlight-color: transparent; }
@@ -394,11 +393,15 @@ function inspectBrowser() {
   for (const [re, name] of inAppPatterns) {
     if (re.test(ua)) { otherBrowser = name; break; }
   }
-  return { isIOS, otherBrowser, isSecure: window.isSecureContext };
+  // ホーム画面に追加したアイコンから「独立アプリ」として開いているか。
+  // iOS ではこのモードで音声認識が動かないので、検出して案内を出す。
+  const isStandalone = window.navigator.standalone === true ||
+                       window.matchMedia('(display-mode: standalone)').matches;
+  return { isIOS, otherBrowser, isSecure: window.isSecureContext, isStandalone };
 }
 
 function showBrowserNotice() {
-  const { isIOS, otherBrowser, isSecure } = inspectBrowser();
+  const { isIOS, otherBrowser, isSecure, isStandalone } = inspectBrowser();
   const steps = $('notice-steps');
   $('notice-url').textContent = location.href;
 
@@ -418,6 +421,16 @@ function showBrowserNotice() {
       '<span style="font-size:15px;color:#94a3b8;">見つからない場合は、下の「URL をコピー」を押してから、ホーム画面の Safari を開いてアドレス欄に貼り付けてください</span></li>' +
       '<li>Safari で開いたら、マイクのボタンを押す</li>' +
       '<li>「マイクの使用を許可しますか？」と出たら <b>「許可」</b> をタップ</li>';
+  } else if (isIOS && isStandalone) {
+    $('notice-title').textContent = 'アイコンを入れ直してください';
+    $('notice-lead').textContent = 'ホーム画面のアイコンから開くと、iOSの制限でマイクが使えません';
+    steps.innerHTML =
+      '<li>ホーム画面の<b>このアプリのアイコンを長押しして削除</b>する<br>' +
+      '<span style="font-size:15px;color:#94a3b8;">(アプリを削除→ブックマークも削除)</span></li>' +
+      '<li><b>Safari</b> を開いて、下のURLを入力する</li>' +
+      '<li>共有ボタン → <b>「ホーム画面に追加」</b>で入れ直す</li>' +
+      '<li>新しいアイコンから開くと、上にアドレス欄がある画面になり、マイクが使えます</li>';
+    $('notice-url').textContent = 'https://kimuranaika.github.io/clinic-interpreter/';
   } else if (!SR) {
     $('notice-title').textContent = 'このブラウザは音声認識に非対応です';
     $('notice-lead').textContent = 'iPad の Safari、PC の Chrome / Edge / Safari でお使いください';
